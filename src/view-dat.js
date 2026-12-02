@@ -35,8 +35,8 @@ async function repairLines(db, title, lo, hi) {
       row.no === 1 ? title : "",
     );
   });
-  for (let i = 0; i < statements.length; i += 100) {
-    await db.batch(statements.slice(i, i + 100));
+  for (let i = 0; i < statements.length; i += 500) {
+    await db.batch(statements.slice(i, i + 500));
   }
 }
 

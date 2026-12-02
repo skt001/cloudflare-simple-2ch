@@ -246,3 +246,32 @@ test("実際の D1 で: 同時投稿でも番号が連続し、連続投稿規�
   const byId = Map.groupBy(after.posts.filter((entry) => entry.id !== ""), (entry) => entry.id);
   for (const [, entries] of byId) assert.ok(entries.length <= 5 + 1, "同じ ID は直近 60 秒に 5 件まで");
 });
+
+test("実際のランタイムで: 5000 件の未生成 dat キャッシュを修復する", async (t) => {
+  if (skip) return t.skip(skip);
+  const sqlFile = path.join(directory, "fill.sql");
+  writeFileSync(sqlFile, `
+DELETE FROM posts WHERE no >= 2;
+DELETE FROM dat_lines;
+WITH RECURSIVE seq(n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM seq WHERE n < 5000)
+INSERT INTO posts (no, name, mail, date_text, poster_id, message, posted_at, source)
+SELECT n, 'n', '', 'd', 'i', 'x', 0, 'web' FROM seq;
+`);
+  runWrangler(["d1", "execute", DB_NAME, "--config", path.join(directory, "wrangler.json"), "--local", "--persist-to", path.join(directory, "state"), "--file", sqlFile]);
+  const response = await get("/simple/dat/1795000000.dat");
+  assert.equal(response.status, 200);
+  assert.equal((await decode(response)).trimEnd().split("\n").length, 5000);
+});
+
+test("実際の D1 で: レス削除後に古い条件付き subject へ更新内容を返す", async (t) => {
+  if (skip) return t.skip(skip);
+  const common = ["d1", "execute", DB_NAME, "--config", path.join(directory, "wrangler.json"), "--local", "--persist-to", path.join(directory, "state")];
+  runWrangler([...common, "--command", "UPDATE thread SET modified_at = 1700000000000 WHERE id = 1"]);
+  const before = await get("/simple/subject.txt");
+  const modified = before.headers.get("last-modified");
+  assert.match(await decode(before), /\(5000\)/);
+  runWrangler([...common, "--command", "DELETE FROM posts WHERE no = 5000; DELETE FROM dat_lines WHERE no = 5000"]);
+  const after = await get("/simple/subject.txt", { headers: { "If-Modified-Since": modified } });
+  assert.equal(after.status, 200);
+  assert.match(await decode(after), /\(4999\)/);
+});

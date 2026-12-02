@@ -58,6 +58,7 @@ npx wrangler deploy
 Worker 名は `2ch` で、デプロイ後の URL は `https://2ch.<アカウントのサブドメイン>.workers.dev/` になります。デプロイ後に、[ADMIN.md](./ADMIN.md) の「初期スレッドの作成」の SQL を `--remote` で実行して初期スレッドを作成してください。
 
 更新時も、**先にマイグレーションを適用してから**デプロイしてください。
+`0003_posts_delete_modified.sql` は、管理操作による投稿削除を更新時刻に反映します。
 
 - `ID_SEED` が未設定だと、投稿（HTML・JSON）は 500 で拒否されます。閲覧は使えます
 - `ID_SEED` を変えると、以降の投稿の ID が変わります。過去の投稿の ID は保存済みの文字列のままです

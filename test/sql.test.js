@@ -41,6 +41,20 @@ test("トリガー: 該当行のない UPDATE では更新されない", () => {
   assert.equal(modifiedAt(env.simple_2ch_db), 1700000000000);
 });
 
+test("トリガー: 単一行と範囲の削除で最終更新が変わる", () => {
+  const env = makeEnv();
+  seedSample(env);
+  const db = env.simple_2ch_db;
+  db.exec("DELETE FROM posts WHERE no = 10");
+  assert.ok(modifiedAt(db) > 1700000000000);
+  db.exec("UPDATE thread SET modified_at = 1700000000000 WHERE id = 1");
+  db.exec("DELETE FROM posts WHERE no >= 2");
+  assert.ok(modifiedAt(db) > 1700000000000);
+  db.exec("UPDATE thread SET modified_at = 1700000000000 WHERE id = 1");
+  db.exec("DELETE FROM posts WHERE no = 999");
+  assert.equal(modifiedAt(db), 1700000000000);
+});
+
 test("thread は 1 行だけ(id = 1 の制約)", () => {
   const db = new FakeD1();
   db.exec("INSERT INTO thread VALUES (1, 't', 0, 0)");

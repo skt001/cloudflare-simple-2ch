@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import { mock } from "node:test";
 import {
-  bytesOf, call, decodeSjis, makeEnv, readBase, sampleLines, seedMinimal, seedSample, setModified, postForm,
+  bytesOf, call, decodeSjis, fillPosts, makeEnv, readBase, sampleLines, seedMinimal, seedSample, setModified, postForm,
 } from "./helpers.js";
 
 afterEach(() => mock.restoreAll());
@@ -20,6 +20,47 @@ function sampleEnv() {
 async function text(response) {
   return decodeSjis(await bytesOf(response));
 }
+
+test("削除後は古い条件付き subject リクエストに更新後の内容を返す", async () => {
+  const env = sampleEnv();
+  env.simple_2ch_db.exec("DELETE FROM posts WHERE no = 10");
+  const response = await call(env, "/simple/subject.txt", { headers: { "If-Modified-Since": MODIFIED } });
+  assert.equal(response.status, 200);
+  assert.match(await text(response), /\(9\)/);
+});
+
+test("dat_lines: 最大 5000 件の未生成キャッシュを無料枠のクエリ数内で修復する", async () => {
+  const env = makeEnv();
+  seedMinimal(env);
+  fillPosts(env, 2, 5000);
+  const db = env.simple_2ch_db;
+  const prepare = db.prepare.bind(db);
+  const batch = db.batch.bind(db);
+  let queries = 0;
+  db.prepare = (sql) => {
+    const statement = prepare(sql);
+    for (const method of ["first", "all", "run"]) {
+      const original = statement[method].bind(statement);
+      statement[method] = async (...args) => {
+        assert.ok(++queries <= 50, "D1 query limit exceeded");
+        return original(...args);
+      };
+    }
+    return statement;
+  };
+  db.batch = async (statements) => {
+    assert.ok(++queries <= 50, "D1 query limit exceeded");
+    // D1 counts a batch once, not once per statement.
+    for (const statement of statements) statement.run = async () => ({ meta: { changes: Number(statement.statement.run(...statement.params).changes) } });
+    return batch(statements);
+  };
+  const response = await call(env, DAT_PATH);
+  assert.equal(response.status, 200);
+  const lines = (await text(response)).trimEnd().split("\n");
+  assert.equal(lines.length, 5000);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM dat_lines").get().n, 5000);
+  assert.ok(queries <= 50);
+});
 
 // ---------- raw ----------
 
