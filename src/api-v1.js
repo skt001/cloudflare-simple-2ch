@@ -167,6 +167,7 @@ export async function handleV1(request, env, url, h) {
   } catch (error) {
     if (error instanceof ApiError) return apiError(error.status, error.code, error.message);
     if (error instanceof PostError) return fromPostError(error);
-    throw error;
+    console.error(error);
+    return apiError(500, "INTERNAL_ERROR", "サーバーでエラーが発生しました。");
   }
 }
